@@ -43,6 +43,7 @@ import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 
 import com.codahale.metrics.MetricRegistry;
+import com.google.common.annotations.VisibleForTesting;
 import com.google.gson.Gson;
 import com.pinterest.memq.commons.protocol.Broker;
 import com.pinterest.memq.commons.protocol.TopicAssignment;
@@ -60,6 +61,12 @@ public class MemqGovernor {
   public static final String ZNODE_BROKERS = "/brokers";
   public static final String ZNODE_TOPICS_BASE = "/topics/";
   public static final String ZNODE_TOPICS = "/topics";
+  /**
+   * Key of the shared, non-topic metrics registry that holds the clustering counters below.
+   * MemqMain creates it before starting the OpenTSDB reporters, which only attach to the
+   * registries present at startup; the governor then reuses that instance.
+   */
+  public static final String CLUSTER_METRICS_REGISTRY = "_cluster";
   public static final String METRIC_BROKER_ZNODE_MISSING = "broker.znode.missing";
   public static final String METRIC_BROKER_REREGISTERED = "broker.znode.reregistered";
   public static final String METRIC_LEADERSHIP_ACQUIRED = "governor.leadership.acquired";
@@ -86,7 +93,7 @@ public class MemqGovernor {
   // can fence a computed plan to the exact term it was built under even if our local
   // hasLeadership() lags reality. -1 means we do not currently hold a leadership term.
   private volatile int leadershipEpoch = -1;
-  private MetricRegistry metricRegistry;
+  private final MetricRegistry metricRegistry;
   private final ExecutorService reRegistrationExecutor = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "BrokerReRegistration");
     t.setDaemon(true);
@@ -124,6 +131,29 @@ public class MemqGovernor {
     }
     this.clusteringConfig = config.getClusteringConfig();
     this.provider = provider;
+    // mgr may be null for stub governors that never call init().
+    this.metricRegistry = resolveClusterRegistry(mgr != null ? mgr.getRegistry() : null);
+  }
+
+  /**
+   * Returns the shared registry the clustering counters are written to. MemqMain pre-creates
+   * it before starting the OpenTSDB reporters, which only attach to registries present at
+   * startup. If it is missing, a fallback registry is used so the governor still works, but
+   * its counters are only visible through the /metrics endpoint, so this logs a warning.
+   */
+  private static MetricRegistry resolveClusterRegistry(Map<String, MetricRegistry> registryMap) {
+    if (registryMap == null || !registryMap.containsKey(CLUSTER_METRICS_REGISTRY)) {
+      logger.warning("Metrics registry " + CLUSTER_METRICS_REGISTRY + " was not pre-created;"
+          + " governor and broker znode metrics will NOT be reported to OpenTSDB");
+    }
+    return registryMap != null
+        ? registryMap.computeIfAbsent(CLUSTER_METRICS_REGISTRY, k -> new MetricRegistry())
+        : new MetricRegistry();
+  }
+
+  @VisibleForTesting
+  MetricRegistry getMetricRegistry() {
+    return metricRegistry;
   }
 
   public void init() throws Exception {
@@ -134,13 +164,6 @@ public class MemqGovernor {
     client.start();
     client.blockUntilConnected(100, TimeUnit.SECONDS);
     logger.info("Connected to zookeeper:" + zookeeperConnectionString);
-
-    // Reuse the shared registry map so the clustering counters are exported alongside
-    // the other "_"-prefixed (non-topic) metrics.
-    Map<String, MetricRegistry> registryMap = mgr.getRegistry();
-    metricRegistry = registryMap != null
-        ? registryMap.computeIfAbsent("_cluster", k -> new MetricRegistry())
-        : new MetricRegistry();
 
     // The broker registers itself as an EPHEMERAL znode that is tied to the ZK
     // session. Only a session expiry (LOST) deletes the node server-side and forces
