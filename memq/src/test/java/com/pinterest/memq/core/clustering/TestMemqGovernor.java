@@ -18,6 +18,7 @@ package com.pinterest.memq.core.clustering;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -102,7 +103,7 @@ public class TestMemqGovernor {
         assertTrue("broker znode should be re-created automatically after session expiry",
             waitForPath(client, expectedPath, 60_000));
 
-        MetricRegistry clusterRegistry = registryMap.get("_cluster");
+        MetricRegistry clusterRegistry = registryMap.get(MemqGovernor.CLUSTER_METRICS_REGISTRY);
         assertNotNull("cluster metric registry should be created", clusterRegistry);
         assertTrue("missing znode metric should be emitted",
             clusterRegistry.counter(MemqGovernor.METRIC_BROKER_ZNODE_MISSING).getCount() >= 1);
@@ -113,6 +114,22 @@ public class TestMemqGovernor {
         governor.stop();
       }
     }
+  }
+
+  /**
+   * The OpenTSDB reporters only attach to registries that exist when MemqMain starts them,
+   * which is before the governor is constructed. The governor must therefore write its
+   * counters into the registry MemqMain pre-created, not into one of its own.
+   */
+  @Test
+  public void testUsesPreCreatedClusterRegistry() {
+    Map<String, MetricRegistry> registryMap = new HashMap<>();
+    MetricRegistry preCreated = new MetricRegistry();
+    registryMap.put(MemqGovernor.CLUSTER_METRICS_REGISTRY, preCreated);
+
+    MemqGovernor governor = newGovernor("unused:2181", "10.0.0.43", registryMap, false);
+    assertSame("governor must write its counters to the reported cluster registry", preCreated,
+        governor.getMetricRegistry());
   }
 
   /**
@@ -144,7 +161,8 @@ public class TestMemqGovernor {
 
         boolean governorAWasLeader = governorA.hasLeadership();
         MemqGovernor leader = governorAWasLeader ? governorA : governorB;
-        MetricRegistry leaderRegistry = (governorAWasLeader ? registryA : registryB).get("_cluster");
+        MetricRegistry leaderRegistry = (governorAWasLeader ? registryA : registryB)
+            .get(MemqGovernor.CLUSTER_METRICS_REGISTRY);
 
         KillSession.kill(leader.getCuratorFramework().getZookeeperClient().getZooKeeper());
 

@@ -61,11 +61,7 @@ public class MemqMain extends Application<MemqConfig> {
   @Override
   public void run(MemqConfig configuration, Environment environment) throws Exception {
     MiscUtils.printAllLines(ClassLoader.getSystemResourceAsStream("logo.txt"));
-    Map<String, MetricRegistry> metricsRegistryMap = new HashMap<>();
-    enableJVMMetrics(metricsRegistryMap);
-    MetricRegistry misc = new MetricRegistry();
-    emitStartMetrics(misc);
-    metricsRegistryMap.put("_misc", misc);
+    Map<String, MetricRegistry> metricsRegistryMap = createMetricsRegistryMap();
     OpenTSDBClient client = initializeMetricsTransmitter(configuration, environment,
         metricsRegistryMap);
     MemqManager memqManager = new MemqManager(client, configuration, metricsRegistryMap);
@@ -183,6 +179,24 @@ public class MemqMain extends Application<MemqConfig> {
 
     logger.info("Eviction manager started (interval=" + evictionConfig.getIntervalSeconds() + "s)");
     return evictionManager;
+  }
+
+  /**
+   * Builds the non-topic metrics registries. The OpenTSDB reporters started by
+   * {@link #initializeMetricsTransmitter} only attach to registries present at that point,
+   * so every "_"-prefixed registry a component reuses later must be created here.
+   */
+  Map<String, MetricRegistry> createMetricsRegistryMap() {
+    Map<String, MetricRegistry> metricsRegistryMap = new HashMap<>();
+    enableJVMMetrics(metricsRegistryMap);
+    MetricRegistry misc = new MetricRegistry();
+    emitStartMetrics(misc);
+    metricsRegistryMap.put("_misc", misc);
+    // Reused by MemqGovernor (computeIfAbsent) for its governor.leadership.* and
+    // broker.znode.* counters. The governor is constructed after the reporters start, so
+    // the registry has to exist here for those counters to be reported.
+    metricsRegistryMap.put(MemqGovernor.CLUSTER_METRICS_REGISTRY, new MetricRegistry());
+    return metricsRegistryMap;
   }
 
   private void enableJVMMetrics(Map<String, MetricRegistry> metricsRegistryMap) {
