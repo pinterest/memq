@@ -112,7 +112,7 @@ public class MemqMessageHeader {
         // placeholder for any additional headers info to add
         + 4 // bytes for crc of the message body
         + 1 // compression scheme
-        + 4 // for count of logmessages in the body
+        + 4 // for count of log messages in the body
         + 4 // bytes for length of the message body
     );
   }

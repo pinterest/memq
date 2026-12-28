@@ -74,7 +74,7 @@ public class MemqRequestDecoder extends ChannelInboundHandlerAdapter {
         clientAddress = session.getPeerHost();
         principal = session.getPeerPrincipal();
       }
-      logger.fine(() -> "Request recived:" + requestPacket.getClientRequestId() + " type:"
+      logger.fine(() -> "Request received:" + requestPacket.getClientRequestId() + " type:"
           + requestPacket.getRequestType().name());
       packetSwitchHandler.handle(ctx, requestPacket, principal, clientAddress);
     } catch (RedirectionException e) {

@@ -32,7 +32,7 @@ public class MemqConfig extends Configuration {
     DefaultServerFactory defaultServerFactory = (DefaultServerFactory) getServerFactory();
 
     // Note that if someone explicitly enables gzip in the Dropwizard config YAML
-    // then settings will be over-ruled causing the UI to stop working
+    // then settings will be overridden, causing the UI to stop working
 
     // Disable HTTP request logging
     LogbackAccessRequestLogFactory accessRequestLogFactory = new LogbackAccessRequestLogFactory();

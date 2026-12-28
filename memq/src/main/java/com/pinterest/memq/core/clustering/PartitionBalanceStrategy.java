@@ -34,18 +34,18 @@ import com.pinterest.memq.commons.protocol.TopicConfig;
  * This balancer uses a stable balancing strategy. Topics are allocated to nodes
  * based on the concept of partitions.
  * 
- * A partition is defined as batchsize*2, therefore total number of partitions used by a
- * topic are calculated based on traffic/partitionsize.
+ * A partition is defined as batchsize*2, therefore the total number of partitions used by a
+ * topic is calculated based on traffic/partitionsize.
  * 
  * Topics are allocated in sequence of the topic ordering (essentially an index
  * that shows when was this topic provisioned on this cluster)
  * 
  * e.g. Topic A, with 100MB/s and batch size of 15MB = 100/(15*2) = 3.3 partitions
- * This will result is 3 partitions in total.
+ * This will result in 3 partitions in total.
  * 
  * This balancer honors the following constraints: 1. A broker can have at most
- * 1 partition for a topic 2. Allocation is performed on a node with most capacity
- * available 3. Minimum no.of partitions = no.of racks in the cluster
+ * 1 partition for a topic 2. Allocation is performed on the node with the most capacity
+ * available 3. Minimum no. of partitions = no. of racks in the cluster
  */
 public class PartitionBalanceStrategy extends BalanceStrategy {
 
